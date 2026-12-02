@@ -1,0 +1,1087 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go Framework · 交互式架构 Call Graph 与拓扑审计</title>
+<style>
+:root {
+  --bg: #f4f6fb;
+  --canvas: #f8fafc;
+  --surface: #ffffff;
+  --surface-2: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --muted: #64748b;
+  --primary: #4f46e5;
+  --primary-soft: #eef2ff;
+  --blue: #0284c7;
+  --teal: #0d9488;
+  --amber: #d97706;
+  --emerald: #059669;
+  --rose: #e11d48;
+  --purple: #7c3aed;
+  --shadow: 0 1px 3px rgba(15,23,42,.06), 0 4px 14px rgba(15,23,42,.04);
+  --shadow-lg: 0 10px 30px rgba(15,23,42,.10);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--ink); font: 13.5px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Inter", "Segoe UI", sans-serif; overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+code, .mono { font-family: "SFMono-Regular", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; }
+
+.app { display: flex; flex-direction: column; height: 100vh; }
+.topbar {
+  height: 54px; flex: none; background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 0 18px; z-index: 30;
+}
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-logo {
+  width: 30px; height: 30px; border-radius: 8px; flex: none; display: grid; place-items: center;
+  background: linear-gradient(135deg, #4f46e5, #0284c7); color: #fff; font-weight: 800; font-size: 13px;
+}
+.brand-title { font-weight: 700; font-size: 14.5px; color: var(--ink); white-space: nowrap; }
+.brand-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.tabs { display: flex; align-items: center; gap: 4px; background: var(--surface-2); padding: 3px; border-radius: 9px; }
+.tab-btn {
+  border: 0; background: transparent; padding: 6px 13px; border-radius: 7px; font-weight: 600; font-size: 12.5px;
+  color: var(--ink-2); transition: all .15s; white-space: nowrap;
+}
+.tab-btn:hover { color: var(--ink); }
+.tab-btn.active { background: var(--surface); color: var(--primary); box-shadow: 0 1px 3px rgba(15,23,42,.08); }
+.topbar-right { display: flex; align-items: center; gap: 10px; }
+.global-search-wrap { position: relative; width: 260px; }
+.global-search {
+  width: 100%; padding: 6px 30px 6px 11px; border-radius: 8px; border: 1px solid var(--border-strong);
+  background: var(--canvas); font-size: 12.5px; outline: none;
+}
+.global-search:focus { border-color: var(--primary); background: var(--surface); box-shadow: 0 0 0 3px rgba(79,70,229,.12); }
+.kbd {
+  position: absolute; right: 7px; top: 50%; transform: translateY(-50%); font-size: 10.5px; color: var(--muted);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; pointer-events: none;
+}
+.search-dropdown {
+  position: absolute; top: calc(100% + 6px); right: 0; width: 380px; max-height: 420px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-lg); z-index: 60; display: none;
+}
+.search-dropdown.open { display: block; }
+.search-item {
+  width: 100%; border: 0; background: transparent; text-align: left; padding: 8px 12px; display: flex; align-items: center;
+  justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--border);
+}
+.search-item:last-child { border-bottom: 0; }
+.search-item:hover { background: var(--primary-soft); }
+
+.ribbon {
+  flex: none; background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 6px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.kpi-list { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.kpi { display: inline-flex; align-items: baseline; gap: 5px; font-size: 12px; color: var(--muted); }
+.kpi strong { font-size: 13.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.legend { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+.leg-item { display: inline-flex; align-items: center; gap: 5px; }
+.leg-dot { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+
+.workspace { flex: 1; min-height: 0; display: flex; position: relative; }
+.stage { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.view { flex: 1; min-height: 0; display: none; flex-direction: column; }
+.view.active { display: flex; }
+
+.subbar {
+  flex: none; background: var(--surface); border-bottom: 1px solid var(--border);
+  padding: 8px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.pill-group { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.pill-btn {
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink-2);
+  padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.pill-btn:hover { border-color: var(--primary); color: var(--primary); }
+.pill-btn.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+.pill-dot { width: 7px; height: 7px; border-radius: 50%; }
+.controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); }
+.toggle { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; }
+.btn-sm {
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--ink-2);
+  padding: 4px 9px; border-radius: 6px; font-size: 12px; font-weight: 500;
+}
+.btn-sm:hover { border-color: var(--primary); color: var(--primary); }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn-primary:hover { background: #4338ca; color: #fff; }
+
+.canvas-wrap {
+  flex: 1; min-height: 0; position: relative; overflow: hidden;
+  background-color: var(--canvas);
+  background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+  background-size: 20px 20px;
+  cursor: grab;
+}
+.canvas-wrap.dragging { cursor: grabbing; }
+.canvas-svg { width: 100%; height: 100%; display: block; user-select: none; }
+.zoom-hud {
+  position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 4px;
+  background: rgba(255,255,255,.94); border: 1px solid var(--border); border-radius: 8px; padding: 4px;
+  box-shadow: var(--shadow); z-index: 15;
+}
+.zoom-hud button {
+  border: 0; background: transparent; padding: 4px 8px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--ink-2);
+}
+.zoom-hud button:hover { background: var(--surface-2); color: var(--ink); }
+.hint-hud {
+  position: absolute; left: 14px; bottom: 14px; background: rgba(255,255,255,.92);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: 11.5px; color: var(--muted);
+  box-shadow: var(--shadow); pointer-events: none; z-index: 15;
+}
+
+.g-node { cursor: pointer; transition: opacity .16s; }
+.g-node rect.card-bg { transition: stroke .14s, stroke-width .14s, filter .14s; }
+.g-node:hover rect.card-bg { stroke-width: 2px; filter: drop-shadow(0 3px 8px rgba(15,23,42,.12)); }
+.g-node.dim { opacity: 0.14; }
+.g-node.selected rect.card-bg { stroke: #4f46e5 !important; stroke-width: 2.5px !important; }
+.g-edge { fill: none; transition: opacity .16s, stroke-width .14s; pointer-events: none; }
+.g-edge.dim { opacity: 0.06; }
+.g-edge.hi-up { stroke: #0284c7 !important; stroke-width: 2.4px !important; opacity: 1 !important; }
+.g-edge.hi-down { stroke: #059669 !important; stroke-width: 2.4px !important; opacity: 1 !important; }
+
+.inspector {
+  width: 360px; flex: none; background: var(--surface); border-left: 1px solid var(--border);
+  display: flex; flex-direction: column; min-height: 0; z-index: 20;
+}
+.inspector.collapsed { display: none; }
+.insp-head {
+  padding: 13px 16px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
+}
+.insp-body { flex: 1; overflow-y: auto; padding: 14px 16px 24px; display: flex; flex-direction: column; gap: 14px; }
+.insp-title { font-size: 15px; font-weight: 700; word-break: break-all; margin: 0; }
+.insp-sec-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 6px; }
+.badge {
+  display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600;
+  padding: 2px 7px; border-radius: 5px; white-space: nowrap;
+}
+.badge-pass { background: #dcfce7; color: #15803d; }
+.badge-fail { background: #fee2e2; color: #b91c1c; }
+.badge-skip { background: #f1f5f9; color: #475569; }
+.rel-list { display: flex; flex-direction: column; gap: 5px; }
+.rel-btn {
+  width: 100%; border: 1px solid var(--border); background: var(--canvas); border-radius: 7px;
+  padding: 6px 9px; text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px;
+}
+.rel-btn:hover { border-color: var(--primary); background: var(--primary-soft); }
+
+.table-view { flex: 1; overflow-y: auto; padding: 16px 20px 32px; display: flex; flex-direction: column; gap: 18px; }
+.card-box { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; box-shadow: var(--shadow); }
+.rule-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 10px; margin-top: 10px; }
+.rule-card {
+  border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--canvas);
+  display: flex; flex-direction: column; gap: 5px;
+}
+.rule-card.fail { border-color: #fda4af; background: #fff1f2; }
+.worker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; margin-top: 10px; }
+.worker-card {
+  border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--canvas);
+  display: flex; flex-direction: column; gap: 5px;
+}
+.route-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.route-filters input, .route-filters select {
+  padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--surface); font-size: 12.5px;
+}
+.route-filters input { min-width: 240px; flex: 1; max-width: 420px; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+th { background: var(--surface-2); font-size: 11.5px; font-weight: 700; color: var(--ink-2); position: sticky; top: 0; }
+tr:hover td { background: #f8faff; }
+.http-m { display: inline-block; min-width: 52px; text-align: center; font-weight: 700; font-size: 11px; padding: 2px 6px; border-radius: 5px; }
+.http-GET { background: #e0f2fe; color: #0369a1; }
+.http-POST { background: #dcfce7; color: #15803d; }
+.http-PUT { background: #fef3c7; color: #b45309; }
+.http-PATCH { background: #f3e8ff; color: #7e22ce; }
+.http-DELETE { background: #fee2e2; color: #b91c1c; }
+
+@media (max-width: 960px) {
+  .inspector { position: absolute; right: 0; top: 0; bottom: 0; box-shadow: var(--shadow-lg); width: 320px; }
+  .global-search-wrap { width: 180px; }
+  .brand-sub { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">GO</div>
+      <div>
+        <div class="brand-title" id="brand-title">Go Framework · 架构 Call Graph</div>
+        <div class="brand-sub">Porto 容器边界 · go/ast 自动提取与拓扑硬门禁</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="system">1. 系统全景拓扑</button>
+      <button class="tab-btn" data-tab="container">2. 容器内部 Call Graph</button>
+      <button class="tab-btn" data-tab="topology">3. 图型拓扑审计</button>
+      <button class="tab-btn" data-tab="routes">4. 全量路由与工作器</button>
+    </nav>
+    <div class="topbar-right">
+      <div class="global-search-wrap">
+        <input type="search" id="global-search" class="global-search" placeholder="搜索节点 / 路由 / 端口..." autocomplete="off">
+        <span class="kbd">/</span>
+        <div id="search-dropdown" class="search-dropdown"></div>
+      </div>
+      <span id="topo-badge" class="badge"></span>
+    </div>
+  </header>
+
+  <div class="ribbon">
+    <div class="kpi-list" id="kpi-list"></div>
+    <div class="legend">
+      <span class="leg-item"><span class="leg-dot" style="background:#0284c7"></span>入口 (UI/Worker)</span>
+      <span class="leg-item"><span class="leg-dot" style="background:#4f46e5"></span>用例 (Action)</span>
+      <span class="leg-item"><span class="leg-dot" style="background:#0d9488"></span>编排 (Task)</span>
+      <span class="leg-item"><span class="leg-dot" style="background:#64748b"></span>规则 (Domain)</span>
+      <span class="leg-item"><span class="leg-dot" style="background:#d97706"></span>端口 (Ship Port)</span>
+      <span class="leg-item"><span class="leg-dot" style="background:#059669"></span>适配 (Adapter)</span>
+      <span class="leg-item"><span class="leg-dot" style="background:#7c3aed"></span>外部存储</span>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <div class="stage">
+      <section class="view active" id="view-system">
+        <div class="subbar">
+          <div class="controls">
+            <strong style="color:var(--ink)">系统全景拓扑</strong>
+            <span>单击任意节点高亮上下游调用路径；双击业务容器下钻内部 Call Graph</span>
+          </div>
+          <div class="controls">
+            <button class="btn-sm" id="sys-clear">清除高亮</button>
+            <button class="btn-sm btn-primary" id="sys-fit">适应画布</button>
+          </div>
+        </div>
+        <div class="canvas-wrap" id="sys-canvas-wrap">
+          <svg class="canvas-svg" id="sys-svg"></svg>
+          <div class="hint-hud">滚轮缩放 · 拖拽平移 · 单击高亮上下游 · 双击容器下钻</div>
+          <div class="zoom-hud">
+            <button id="sys-zoom-out">−</button>
+            <button id="sys-zoom-reset">100%</button>
+            <button id="sys-zoom-in">+</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-container">
+        <div class="subbar">
+          <div class="pill-group" id="domain-pills"></div>
+          <div class="controls">
+            <label class="toggle"><input type="checkbox" id="opt-isolate"> 仅看聚焦子图</label>
+            <label class="toggle"><input type="checkbox" id="opt-domain" checked> 显示 Domain</label>
+            <label class="toggle"><input type="checkbox" id="opt-infra" checked> 显示端口与存储</label>
+            <button class="btn-sm" id="cg-clear">重置选择</button>
+            <button class="btn-sm btn-primary" id="cg-fit">适应画布</button>
+          </div>
+        </div>
+        <div class="canvas-wrap" id="cg-canvas-wrap">
+          <svg class="canvas-svg" id="cg-svg"></svg>
+          <div class="hint-hud" id="cg-hint">点击任意节点高亮上游（蓝）与下游（绿）；双击切换聚焦子图</div>
+          <div class="zoom-hud">
+            <button id="cg-zoom-out">−</button>
+            <button id="cg-zoom-reset">适应</button>
+            <button id="cg-zoom-in">+</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-topology">
+        <div class="table-view">
+          <div class="card-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <h3 style="margin:0;font-size:15px">图型拓扑硬门禁检查（7 项不变量）</h3>
+              <span id="topo-summary-text" style="font-size:12px;color:var(--muted)"></span>
+            </div>
+            <div class="rule-grid" id="topo-rules-grid"></div>
+          </div>
+          <div class="card-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+              <h3 style="margin:0;font-size:15px">节点拓扑度量（扇入 / 扇出 / 最大深度 / 入口可达性）</h3>
+              <span style="font-size:12px;color:var(--muted)">点击任意行可在 Call Graph 中隔离追踪该节点</span>
+            </div>
+            <div style="overflow-x:auto">
+              <table>
+                <thead>
+                  <tr><th>节点</th><th>分层</th><th>所属域</th><th>入度</th><th>出度</th><th>下游最大深度</th><th>入口可达</th><th>操作</th></tr>
+                </thead>
+                <tbody id="topo-metrics-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-routes">
+        <div class="table-view">
+          <div class="card-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <h3 style="margin:0;font-size:15px" id="worker-heading">后台调度与守护工作器</h3>
+              <span style="font-size:12px;color:var(--muted)">来自 containers/&lt;domain&gt;/ui/scheduler</span>
+            </div>
+            <div class="worker-grid" id="worker-grid"></div>
+          </div>
+          <div class="card-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+              <h3 style="margin:0;font-size:15px" id="route-heading">HTTP API 路由索引</h3>
+              <span id="route-count" style="font-size:12px;color:var(--muted)"></span>
+            </div>
+            <div class="route-filters">
+              <input type="search" id="route-q" placeholder="搜索路径、中文摘要、Handler 或 Action...">
+              <select id="route-domain"><option value="">全部模块</option></select>
+              <select id="route-method">
+                <option value="">全部方法</option>
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+                <option value="PUT">PUT</option>
+                <option value="PATCH">PATCH</option>
+                <option value="DELETE">DELETE</option>
+              </select>
+            </div>
+            <div style="overflow-x:auto">
+              <table>
+                <thead>
+                  <tr><th>方法</th><th>路径与中文用途</th><th>模块</th><th>Handler → Action</th><th>下游存储</th><th>操作</th></tr>
+                </thead>
+                <tbody id="route-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="inspector" id="inspector">
+      <div class="insp-head">
+        <div style="min-width:0">
+          <div id="insp-badges" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:5px"></div>
+          <h3 class="insp-title mono" id="insp-title">点击任意节点查看详情</h3>
+        </div>
+        <button class="btn-sm" id="insp-close" title="收起面板">✕</button>
+      </div>
+      <div class="insp-body" id="insp-body">
+        <p style="margin:0;color:var(--muted);font-size:12.5px;line-height:1.65">
+          本视图由 <code>tools/archguard</code> 直接从 Go AST 生成，与 CI 拓扑检查共享同一份调用图。<br><br>
+          • <strong>系统全景拓扑</strong>：容器 ↔ 端口 ↔ 适配器 ↔ 外部存储总览。<br>
+          • <strong>容器内部 Call Graph</strong>：按 Porto 泳道分层，点击高亮上下游。<br>
+          • <strong>图型拓扑审计</strong>：查看 7 项拓扑硬门禁与各节点扇入/扇出/深度。<br>
+          • 按 <code>/</code> 键随时搜索任意组件或接口。
+        </p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script type="application/json" id="graph-data">{"modulePath":"go-framework","rootPath":".","containers":{"notes":{"name":"notes","en":"notes","color":"#0284c7","bg":"#f0f9ff","summary":"Porto 业务容器（4 路由 / 4 Action / 1 Task）"},"system":{"name":"系统技术入口","en":"system","color":"#475569","bg":"#f8fafc","summary":"健康探测、统一错误映射与传输层基础设施入口"}},"containerStats":{"notes":{"files":8,"controllers":1,"workers":0,"actions":4,"tasks":1,"domains":1,"routes":4,"lines":476},"system":{"files":3,"controllers":1,"workers":0,"actions":0,"tasks":0,"domains":0,"routes":1,"lines":140}},"containerExternals":{"notes":["ext:memory","ext:postgres"],"system":["ext:postgres"]},"nodes":[{"id":"dom:internal/containers/notes/domain.note_policy","name":"note_policy","layer":"DOMAIN","domain":"notes","file":"internal/containers/notes/domain/note_policy.go","line":28,"doc":"NormalizedDraft 表示通过纯领域规则归一化后的新建备忘项草稿。"},{"id":"ext:memory","name":"In-Memory Store","layer":"EXTERNAL","domain":"external","file":"","line":0,"doc":"隔离演示与本地测试内存存储","subtitle":"External System"},{"id":"ext:postgres","name":"PostgreSQL","layer":"EXTERNAL","domain":"external","file":"","line":0,"doc":"关系型持久化（sqlc + pgx/v5）","subtitle":"External System"},{"id":"go:internal/containers/notes/actions.ArchiveNoteAction","name":"ArchiveNoteAction","layer":"ACTION","domain":"notes","file":"internal/containers/notes/actions/archive_note_action.go","line":13,"doc":"ArchiveNoteAction 将处于 ACTIVE 状态的备忘项归档为 ARCHIVED。"},{"id":"go:internal/containers/notes/actions.CreateNoteAction","name":"CreateNoteAction","layer":"ACTION","domain":"notes","file":"internal/containers/notes/actions/create_note_action.go","line":13,"doc":"CreateNoteAction 编排新建备忘项用例：先通过 PrepareNoteTask 构造并校验实体，再经 NoteStore 原子持久化。"},{"id":"go:internal/containers/notes/actions.GetNoteAction","name":"GetNoteAction","layer":"ACTION","domain":"notes","file":"internal/containers/notes/actions/get_note_action.go","line":12,"doc":"GetNoteAction 查询单个备忘项详情。由于本用例为单一只读步骤，直接调用 NoteStore，不构造多余的透传 Task。"},{"id":"go:internal/containers/notes/actions.ListNotesAction","name":"ListNotesAction","layer":"ACTION","domain":"notes","file":"internal/containers/notes/actions/list_notes_action.go","line":12,"doc":"ListNotesAction 按创建时间倒序分页列出备忘项。分页边界由领域规则约束，最大单页 100 条。"},{"id":"go:internal/containers/notes/tasks.PrepareNoteTask","name":"PrepareNoteTask","layer":"TASK","domain":"notes","file":"internal/containers/notes/tasks/prepare_note_task.go","line":13,"doc":"PrepareNoteTask 负责校验并归一化新建备忘项输入，结合统一时钟与 ID 生成器构造待持久化的 Note 值对象。"},{"id":"go:internal/containers/notes/ui/http.NoteHandler","name":"NoteHandler","layer":"UI_HTTP","domain":"notes","file":"internal/containers/notes/ui/http/note_handler.go","line":17,"doc":"NoteHandler 是 notes 容器的 HTTP 入站入口，仅负责协议解析、OpenAPI 文档和调用同容器 Action。","routes":["GET /api/notes","GET /api/notes/{id}","POST /api/notes","POST /api/notes/archive"]},{"id":"go:internal/infrastructure/adapters/inbound/http.HealthHandler","name":"HealthHandler","layer":"TECH_UI","domain":"system","file":"internal/infrastructure/adapters/inbound/http/health_handler.go","line":13,"doc":"HealthHandler 提供纯技术性的组件健康检查接口，直接调用只读 HealthProbe 端口。","subtitle":"Technical Inbound","routes":["GET /api/system/health"]},{"id":"go:internal/infrastructure/adapters/outbound/memory.NoteStore","name":"NoteStore","layer":"ADAPTER","domain":"infra","file":"internal/infrastructure/adapters/outbound/memory/note_store.go","line":14,"doc":"NoteStore 是用于本地无库演示或隔离验证的内存实现，不具备持久化能力。","subtitle":"Outbound Adapter"},{"id":"go:internal/infrastructure/adapters/outbound/system.Clock","name":"Clock","layer":"ADAPTER","domain":"infra","file":"internal/infrastructure/adapters/outbound/system/clock.go","line":6,"doc":"Clock 使用系统 UTC 时钟实现 ports.Clock。","subtitle":"Outbound Adapter"},{"id":"go:internal/infrastructure/adapters/outbound/system.PostgresHealthProbe","name":"PostgresHealthProbe","layer":"ADAPTER","domain":"infra","file":"internal/infrastructure/adapters/outbound/system/postgres_health_probe.go","line":13,"doc":"PostgresHealthProbe 通过限时 Ping 探测 PostgreSQL 连接池可达性。","subtitle":"Outbound Adapter"},{"id":"go:internal/infrastructure/adapters/outbound/system.RandomIDGenerator","name":"RandomIDGenerator","layer":"ADAPTER","domain":"infra","file":"internal/infrastructure/adapters/outbound/system/id_generator.go","line":10,"doc":"RandomIDGenerator 使用加密安全随机数生成 32 位十六进制唯一 ID。","subtitle":"Outbound Adapter"},{"id":"go:internal/infrastructure/adapters/outbound/system.StaticHealthProbe","name":"StaticHealthProbe","layer":"ADAPTER","domain":"infra","file":"internal/infrastructure/adapters/outbound/system/static_health_probe.go","line":10,"doc":"StaticHealthProbe 用于内存演示模式返回静态组件状态。","subtitle":"Outbound Adapter"},{"id":"go:internal/infrastructure/persistence/postgres/adapter.PostgresNoteStore","name":"PostgresNoteStore","layer":"ADAPTER","domain":"infra","file":"internal/infrastructure/persistence/postgres/adapter/note_store_adapter.go","line":20,"doc":"PostgresNoteStore 使用 sqlc 生成的强类型查询与 pgxpool 实现 ports.NoteStore。","subtitle":"Persistence Adapter (sqlc)"},{"id":"go:internal/ship/contracts/ports.Clock","name":"Clock","layer":"PORT","domain":"ship","file":"internal/ship/contracts/ports/clock.go","line":6,"doc":"Clock 提供统一的时间来源，避免业务容器直接耦合系统时钟。","subtitle":"Outbound Port"},{"id":"go:internal/ship/contracts/ports.HealthProbe","name":"HealthProbe","layer":"PORT","domain":"ship","file":"internal/ship/contracts/ports/health_probe.go","line":13,"doc":"HealthProbe 提供只读的基础设施连通性探测，不代表业务完整性或数据就绪。","subtitle":"Outbound Port"},{"id":"go:internal/ship/contracts/ports.IDGenerator","name":"IDGenerator","layer":"PORT","domain":"ship","file":"internal/ship/contracts/ports/id_generator.go","line":4,"doc":"IDGenerator 为业务对象生成唯一标识符。","subtitle":"Outbound Port"},{"id":"go:internal/ship/contracts/ports.NoteStore","name":"NoteStore","layer":"PORT","domain":"ship","file":"internal/ship/contracts/ports/note_store.go","line":11,"doc":"NoteStore 定义备忘项的出站持久化端口，由基础设施适配器通过类型化查询实现。","subtitle":"Outbound Port"}],"edges":[{"from":"go:internal/containers/notes/actions.ArchiveNoteAction","to":"dom:internal/containers/notes/domain.note_policy","kind":"calls"},{"from":"go:internal/containers/notes/actions.ArchiveNoteAction","to":"go:internal/ship/contracts/ports.Clock","kind":"calls"},{"from":"go:internal/containers/notes/actions.ArchiveNoteAction","to":"go:internal/ship/contracts/ports.NoteStore","kind":"calls"},{"from":"go:internal/containers/notes/actions.CreateNoteAction","to":"go:internal/containers/notes/tasks.PrepareNoteTask","kind":"calls"},{"from":"go:internal/containers/notes/actions.CreateNoteAction","to":"go:internal/ship/contracts/ports.NoteStore","kind":"calls"},{"from":"go:internal/containers/notes/actions.GetNoteAction","to":"dom:internal/containers/notes/domain.note_policy","kind":"calls"},{"from":"go:internal/containers/notes/actions.GetNoteAction","to":"go:internal/ship/contracts/ports.NoteStore","kind":"calls"},{"from":"go:internal/containers/notes/actions.ListNotesAction","to":"dom:internal/containers/notes/domain.note_policy","kind":"calls"},{"from":"go:internal/containers/notes/actions.ListNotesAction","to":"go:internal/ship/contracts/ports.NoteStore","kind":"calls"},{"from":"go:internal/containers/notes/tasks.PrepareNoteTask","to":"dom:internal/containers/notes/domain.note_policy","kind":"calls"},{"from":"go:internal/containers/notes/tasks.PrepareNoteTask","to":"go:internal/ship/contracts/ports.Clock","kind":"calls"},{"from":"go:internal/containers/notes/tasks.PrepareNoteTask","to":"go:internal/ship/contracts/ports.IDGenerator","kind":"calls"},{"from":"go:internal/containers/notes/ui/http.NoteHandler","to":"go:internal/containers/notes/actions.ArchiveNoteAction","kind":"calls"},{"from":"go:internal/containers/notes/ui/http.NoteHandler","to":"go:internal/containers/notes/actions.CreateNoteAction","kind":"calls"},{"from":"go:internal/containers/notes/ui/http.NoteHandler","to":"go:internal/containers/notes/actions.GetNoteAction","kind":"calls"},{"from":"go:internal/containers/notes/ui/http.NoteHandler","to":"go:internal/containers/notes/actions.ListNotesAction","kind":"calls"},{"from":"go:internal/infrastructure/adapters/inbound/http.HealthHandler","to":"go:internal/ship/contracts/ports.HealthProbe","kind":"calls"},{"from":"go:internal/infrastructure/adapters/outbound/memory.NoteStore","to":"ext:memory","kind":"external"},{"from":"go:internal/infrastructure/adapters/outbound/system.PostgresHealthProbe","to":"ext:postgres","kind":"external"},{"from":"go:internal/infrastructure/persistence/postgres/adapter.PostgresNoteStore","to":"ext:postgres","kind":"external"},{"from":"go:internal/ship/contracts/ports.Clock","to":"go:internal/infrastructure/adapters/outbound/system.Clock","kind":"implements"},{"from":"go:internal/ship/contracts/ports.HealthProbe","to":"go:internal/infrastructure/adapters/outbound/system.PostgresHealthProbe","kind":"implements"},{"from":"go:internal/ship/contracts/ports.HealthProbe","to":"go:internal/infrastructure/adapters/outbound/system.StaticHealthProbe","kind":"implements"},{"from":"go:internal/ship/contracts/ports.IDGenerator","to":"go:internal/infrastructure/adapters/outbound/system.RandomIDGenerator","kind":"implements"},{"from":"go:internal/ship/contracts/ports.NoteStore","to":"go:internal/infrastructure/adapters/outbound/memory.NoteStore","kind":"implements"},{"from":"go:internal/ship/contracts/ports.NoteStore","to":"go:internal/infrastructure/persistence/postgres/adapter.PostgresNoteStore","kind":"implements"}],"routes":[{"method":"GET","path":"/api/notes","summary":"分页查询备忘项列表","controller":"NoteHandler","fn":"listNotes","file":"internal/containers/notes/ui/http/note_handler.go","line":123,"domain":"notes","actions":["ListNotesAction"]},{"method":"POST","path":"/api/notes","summary":"创建备忘项","controller":"NoteHandler","fn":"createNote","file":"internal/containers/notes/ui/http/note_handler.go","line":107,"domain":"notes","actions":["CreateNoteAction"]},{"method":"POST","path":"/api/notes/archive","summary":"归档备忘项","controller":"NoteHandler","fn":"archiveNote","file":"internal/containers/notes/ui/http/note_handler.go","line":134,"domain":"notes","actions":["ArchiveNoteAction"]},{"method":"GET","path":"/api/notes/{id}","summary":"查询备忘项详情","controller":"NoteHandler","fn":"getNote","file":"internal/containers/notes/ui/http/note_handler.go","line":115,"domain":"notes","actions":["GetNoteAction"]},{"method":"GET","path":"/api/system/health","summary":"查询系统健康状态","controller":"HealthHandler","fn":"check","file":"internal/infrastructure/adapters/inbound/http/health_handler.go","line":50,"domain":"system","actions":[]}],"workers":[],"topology":{"passed":true,"nodeCount":20,"edgeCount":26,"maxDepth":4,"cycleCount":0,"orphanCount":0,"maxFanOut":4,"layerCounts":{"ACTION":4,"ADAPTER":6,"DOMAIN":1,"EXTERNAL":2,"PORT":4,"TASK":1,"TECH_UI":1,"UI_HTTP":1},"rules":[{"id":"T1","title":"全局有向无环图 (DAG)","description":"禁止任意长度的组件级循环调用与循环依赖","status":"PASS","details":[]},{"id":"T2","title":"Porto 泳道单调递增","description":"调用边只能沿 UI → Action → Task → Domain/Port → Adapter → External 前进，禁止同层互调与逆向回边","status":"PASS","details":[]},{"id":"T3","title":"单业务路由单 Action","description":"每个业务 HTTP 接口方法有且仅调用一个同容器 Action，禁止在 Handler 中编排多用例或绕过 Action","status":"PASS","details":[]},{"id":"T4","title":"跨容器图不可达性","description":"业务容器节点在未经过 Inbound Port 契约时，图路径上不可抵达另一业务容器","status":"PASS","details":[]},{"id":"T5","title":"用例扇出上限防上帝类","description":"单个 Action 或 Task 直接依赖出度上限为 10，防止职责膨胀","status":"PASS","details":[]},{"id":"T6","title":"孤立死用例可达性检查","description":"存在入口时，每个 Action 与 Task 必须可从 HTTP/Scheduler/Inbound 入口抵达","status":"PASS","details":[]},{"id":"T7","title":"出站端口实现闭环","description":"存在装配与适配器时，每个 Outbound Port 必须至少有一个基础设施适配器实现","status":"PASS","details":[]}],"violations":[],"nodeMetrics":[{"id":"dom:internal/containers/notes/domain.note_policy","name":"note_policy","layer":"DOMAIN","domain":"notes","inDegree":4,"outDegree":0,"maxDepth":0,"reachableFromIngress":true},{"id":"ext:memory","name":"In-Memory Store","layer":"EXTERNAL","domain":"external","inDegree":1,"outDegree":0,"maxDepth":0,"reachableFromIngress":true},{"id":"ext:postgres","name":"PostgreSQL","layer":"EXTERNAL","domain":"external","inDegree":2,"outDegree":0,"maxDepth":0,"reachableFromIngress":true},{"id":"go:internal/containers/notes/actions.ArchiveNoteAction","name":"ArchiveNoteAction","layer":"ACTION","domain":"notes","inDegree":1,"outDegree":3,"maxDepth":3,"reachableFromIngress":true},{"id":"go:internal/containers/notes/actions.CreateNoteAction","name":"CreateNoteAction","layer":"ACTION","domain":"notes","inDegree":1,"outDegree":2,"maxDepth":3,"reachableFromIngress":true},{"id":"go:internal/containers/notes/actions.GetNoteAction","name":"GetNoteAction","layer":"ACTION","domain":"notes","inDegree":1,"outDegree":2,"maxDepth":3,"reachableFromIngress":true},{"id":"go:internal/containers/notes/actions.ListNotesAction","name":"ListNotesAction","layer":"ACTION","domain":"notes","inDegree":1,"outDegree":2,"maxDepth":3,"reachableFromIngress":true},{"id":"go:internal/containers/notes/tasks.PrepareNoteTask","name":"PrepareNoteTask","layer":"TASK","domain":"notes","inDegree":1,"outDegree":3,"maxDepth":2,"reachableFromIngress":true},{"id":"go:internal/containers/notes/ui/http.NoteHandler","name":"NoteHandler","layer":"UI_HTTP","domain":"notes","inDegree":0,"outDegree":4,"maxDepth":4,"reachableFromIngress":true},{"id":"go:internal/infrastructure/adapters/inbound/http.HealthHandler","name":"HealthHandler","layer":"TECH_UI","domain":"system","inDegree":0,"outDegree":1,"maxDepth":3,"reachableFromIngress":true},{"id":"go:internal/infrastructure/adapters/outbound/memory.NoteStore","name":"NoteStore","layer":"ADAPTER","domain":"infra","inDegree":1,"outDegree":1,"maxDepth":1,"reachableFromIngress":true},{"id":"go:internal/infrastructure/adapters/outbound/system.Clock","name":"Clock","layer":"ADAPTER","domain":"infra","inDegree":1,"outDegree":0,"maxDepth":0,"reachableFromIngress":true},{"id":"go:internal/infrastructure/adapters/outbound/system.PostgresHealthProbe","name":"PostgresHealthProbe","layer":"ADAPTER","domain":"infra","inDegree":1,"outDegree":1,"maxDepth":1,"reachableFromIngress":true},{"id":"go:internal/infrastructure/adapters/outbound/system.RandomIDGenerator","name":"RandomIDGenerator","layer":"ADAPTER","domain":"infra","inDegree":1,"outDegree":0,"maxDepth":0,"reachableFromIngress":true},{"id":"go:internal/infrastructure/adapters/outbound/system.StaticHealthProbe","name":"StaticHealthProbe","layer":"ADAPTER","domain":"infra","inDegree":1,"outDegree":0,"maxDepth":0,"reachableFromIngress":true},{"id":"go:internal/infrastructure/persistence/postgres/adapter.PostgresNoteStore","name":"PostgresNoteStore","layer":"ADAPTER","domain":"infra","inDegree":1,"outDegree":1,"maxDepth":1,"reachableFromIngress":true},{"id":"go:internal/ship/contracts/ports.Clock","name":"Clock","layer":"PORT","domain":"ship","inDegree":2,"outDegree":1,"maxDepth":1,"reachableFromIngress":true},{"id":"go:internal/ship/contracts/ports.HealthProbe","name":"HealthProbe","layer":"PORT","domain":"ship","inDegree":1,"outDegree":2,"maxDepth":2,"reachableFromIngress":true},{"id":"go:internal/ship/contracts/ports.IDGenerator","name":"IDGenerator","layer":"PORT","domain":"ship","inDegree":1,"outDegree":1,"maxDepth":1,"reachableFromIngress":true},{"id":"go:internal/ship/contracts/ports.NoteStore","name":"NoteStore","layer":"PORT","domain":"ship","inDegree":4,"outDegree":2,"maxDepth":2,"reachableFromIngress":true}]}}</script>
+<script>
+(() => {
+  const DATA = JSON.parse(document.getElementById('graph-data').textContent);
+  DATA.nodes = DATA.nodes || [];
+  DATA.edges = DATA.edges || [];
+  DATA.routes = (DATA.routes || []).map(r => ({ ...r, actions: r.actions || [] }));
+  DATA.workers = DATA.workers || [];
+  DATA.containers = DATA.containers || {};
+  DATA.containerStats = DATA.containerStats || {};
+  DATA.topology = DATA.topology || { passed: true, nodeCount: 0, edgeCount: 0, maxDepth: 0, cycleCount: 0, orphanCount: 0, maxFanOut: 0, rules: [], violations: [], nodeMetrics: [] };
+  DATA.topology.rules = DATA.topology.rules || [];
+  DATA.topology.violations = DATA.topology.violations || [];
+  DATA.topology.nodeMetrics = DATA.topology.nodeMetrics || [];
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, text = null) => {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== null) node.textContent = text;
+    return node;
+  };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const trunc = (s, n) => !s ? '' : (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+  const LAYER_META = {
+    UI_HTTP:      { col: 0, label: 'HTTP 入口', short: 'UI', color: '#0284c7', bg: '#f0f9ff', border: '#bae6fd' },
+    UI_SCHEDULER: { col: 0, label: '后台调度',  short: 'Worker', color: '#0284c7', bg: '#e0f2fe', border: '#7dd3fc' },
+    TECH_UI:      { col: 0, label: '技术入口',  short: 'Tech', color: '#475569', bg: '#f8fafc', border: '#cbd5e1' },
+    ACTION:       { col: 1, label: '业务用例',  short: 'Action', color: '#4f46e5', bg: '#eef2ff', border: '#c7d2fe' },
+    TASK:         { col: 2, label: '编排任务',  short: 'Task', color: '#0d9488', bg: '#f0fdfa', border: '#99f6e4' },
+    DOMAIN:       { col: 3, label: '领域规则',  short: 'Domain', color: '#64748b', bg: '#f8fafc', border: '#cbd5e1' },
+    PORT:         { col: 4, label: '契约端口',  short: 'Port', color: '#d97706', bg: '#fffbeb', border: '#fde68a' },
+    ADAPTER:      { col: 5, label: '设施适配',  short: 'Adapter', color: '#059669', bg: '#ecfdf5', border: '#a7f3d0' },
+    EXTERNAL:     { col: 6, label: '外部存储',  short: 'Ext', color: '#7c3aed', bg: '#f5f3ff', border: '#ddd6fe' },
+  };
+  const SWIMLANES = [
+    { col: 0, title: '入口层 UI', sub: 'ui/http · ui/scheduler' },
+    { col: 1, title: '用例层 Action', sub: '唯一导出入口 Run()' },
+    { col: 2, title: '编排层 Task', sub: '可复用业务步骤' },
+    { col: 3, title: '领域层 Domain', sub: '零端口纯规则' },
+    { col: 4, title: '契约层 Ship Port', sub: 'ports interface' },
+    { col: 5, title: '适配层 Adapter', sub: 'sqlc / outbound' },
+    { col: 6, title: '外部系统', sub: 'DB / Store' },
+  ];
+
+  const nodeById = new Map(DATA.nodes.map(n => [n.id, n]));
+  const nodeByName = new Map(DATA.nodes.map(n => [n.name, n]));
+  const outAdj = new Map(), inAdj = new Map();
+  for (const e of DATA.edges) {
+    if (!outAdj.has(e.from)) outAdj.set(e.from, []);
+    if (!inAdj.has(e.to)) inAdj.set(e.to, []);
+    outAdj.get(e.from).push(e);
+    inAdj.get(e.to).push(e);
+  }
+
+  document.getElementById('brand-title').textContent = `${DATA.modulePath} · 架构 Call Graph`;
+  const topoBadge = document.getElementById('topo-badge');
+  topoBadge.className = 'badge ' + (DATA.topology.passed ? 'badge-pass' : 'badge-fail');
+  topoBadge.textContent = DATA.topology.passed ? '拓扑检查 PASS' : `拓扑违规 (${DATA.topology.violations.length})`;
+
+  const bizContainers = Object.keys(DATA.containers).filter(k => k !== 'system');
+  document.getElementById('kpi-list').innerHTML = [
+    ['业务容器', bizContainers.length],
+    ['拓扑节点', DATA.topology.nodeCount],
+    ['调用/实现边', DATA.topology.edgeCount],
+    ['HTTP 路由', DATA.routes.length],
+    ['后台工作器', DATA.workers.length],
+    ['最大深度', DATA.topology.maxDepth],
+    ['最大扇出', DATA.topology.maxFanOut],
+  ].map(([k, v]) => `<span class="kpi">${k}<strong>${v}</strong></span>`).join('');
+
+  function ensureDefs(svg, prefix) {
+    const defs = el('defs');
+    const markers = [
+      ['arr-default', '#94a3b8'],
+      ['arr-impl', '#d97706'],
+      ['arr-ext', '#10b981'],
+      ['arr-up', '#0284c7'],
+      ['arr-down', '#059669'],
+    ];
+    for (const [id, fill] of markers) {
+      const m = el('marker', { id: `${prefix}-${id}`, viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: 'auto-start-reverse' });
+      m.appendChild(el('path', { d: 'M 0 1.5 L 9 5 L 0 8.5 z', fill }));
+      defs.appendChild(m);
+    }
+    svg.appendChild(defs);
+  }
+
+  function makeViewport(wrap, svg) {
+    let rootG = null, bw = 800, bh = 500, scale = 1, tx = 0, ty = 0, dragging = false, sx = 0, sy = 0;
+    const apply = () => { if (rootG) rootG.setAttribute('transform', `translate(${tx},${ty}) scale(${scale})`); };
+    const fit = () => {
+      const r = wrap.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      scale = Math.min(1.1, Math.max(0.25, Math.min((r.width - 36) / bw, (r.height - 36) / bh)));
+      tx = (r.width - bw * scale) / 2;
+      ty = (r.height - bh * scale) / 2;
+      apply();
+    };
+    wrap.addEventListener('wheel', e => {
+      e.preventDefault();
+      const r = wrap.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const factor = e.deltaY < 0 ? 1.12 : 0.89;
+      const next = Math.min(2.4, Math.max(0.2, scale * factor));
+      tx = mx - (mx - tx) * (next / scale);
+      ty = my - (my - ty) * (next / scale);
+      scale = next;
+      apply();
+    }, { passive: false });
+    wrap.addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      dragging = true; sx = e.clientX - tx; sy = e.clientY - ty;
+      wrap.classList.add('dragging');
+    });
+    window.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      tx = e.clientX - sx; ty = e.clientY - sy; apply();
+    });
+    window.addEventListener('mouseup', () => { dragging = false; wrap.classList.remove('dragging'); });
+    return {
+      setRoot(g, w, h) { rootG = g; bw = Math.max(w, 300); bh = Math.max(h, 240); fit(); },
+      fit,
+      zoomBy(f) {
+        const r = wrap.getBoundingClientRect();
+        const cx = r.width / 2, cy = r.height / 2;
+        const next = Math.min(2.4, Math.max(0.2, scale * f));
+        tx = cx - (cx - tx) * (next / scale);
+        ty = cy - (cy - ty) * (next / scale);
+        scale = next; apply();
+      }
+    };
+  }
+
+  let activeTab = 'system';
+  function switchTab(tab) {
+    activeTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
+    setTimeout(() => {
+      if (tab === 'system') sysVp.fit();
+      if (tab === 'container') cgVp.fit();
+    }, 10);
+  }
+  document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+  const inspEl = document.getElementById('inspector');
+  document.getElementById('insp-close').onclick = () => inspEl.classList.add('collapsed');
+
+  function showNodeInspector(n) {
+    inspEl.classList.remove('collapsed');
+    const lm = LAYER_META[n.layer] || { label: n.layer, color: '#475569', bg: '#f1f5f9' };
+    document.getElementById('insp-badges').innerHTML =
+      `<span class="badge" style="background:${lm.bg};color:${lm.color}">${esc(lm.label)}</span>` +
+      `<span class="badge" style="background:#f1f5f9;color:#334155">${esc(n.domain)}</span>`;
+    document.getElementById('insp-title').textContent = n.name;
+    const ups = (inAdj.get(n.id) || []).map(e => ({ edge: e, node: nodeById.get(e.from) })).filter(x => x.node);
+    const downs = (outAdj.get(n.id) || []).map(e => ({ edge: e, node: nodeById.get(e.to) })).filter(x => x.node);
+    const html = [];
+    if (n.doc) html.push(`<div><div class="insp-sec-title">GoDoc 说明</div><div style="font-size:12.5px;color:var(--ink-2)">${esc(n.doc)}</div></div>`);
+    if (n.file) html.push(`<div><div class="insp-sec-title">源码位置</div><div class="mono" style="font-size:11.5px;color:var(--primary);word-break:break-all">${esc(n.file)}:${n.line}</div></div>`);
+    if (n.routes && n.routes.length) {
+      html.push(`<div><div class="insp-sec-title">注册路由 (${n.routes.length})</div><div class="rel-list">${n.routes.map(r => `<div class="mono" style="font-size:11.5px;padding:4px 8px;background:var(--canvas);border:1px solid var(--border);border-radius:6px">${esc(r)}</div>`).join('')}</div></div>`);
+    }
+    html.push(`<div><div class="insp-sec-title">上游调用方 (${ups.length})</div><div class="rel-list">${ups.length ? ups.map(x => `<button class="rel-btn" data-jump="${esc(x.node.id)}"><span class="mono">${esc(x.node.name)}</span><span class="badge" style="background:#e0f2fe;color:#0369a1">${esc(x.edge.kind)}</span></button>`).join('') : '<span style="color:var(--muted);font-size:12px">无（顶层入口）</span>'}</div></div>`);
+    html.push(`<div><div class="insp-sec-title">下游依赖 (${downs.length})</div><div class="rel-list">${downs.length ? downs.map(x => `<button class="rel-btn" data-jump="${esc(x.node.id)}"><span class="mono">${esc(x.node.name)}</span><span class="badge" style="background:#dcfce7;color:#15803d">${esc(x.edge.kind)}</span></button>`).join('') : '<span style="color:var(--muted);font-size:12px">无（叶节点）</span>'}</div></div>`);
+    const body = document.getElementById('insp-body');
+    body.innerHTML = html.join('');
+    body.querySelectorAll('[data-jump]').forEach(btn => {
+      btn.onclick = () => {
+        const target = nodeById.get(btn.dataset.jump);
+        if (!target) return;
+        const dom = DATA.containers[target.domain] ? target.domain : (bizContainers[0] || 'system');
+        openContainerFocus(dom, target.id, false);
+      };
+    });
+  }
+
+  function collectConnectedSubgraph(seedId, allowedIds) {
+    const up = new Set([seedId]), down = new Set([seedId]);
+    const qUp = [seedId], qDown = [seedId];
+    while (qUp.length) {
+      const cur = qUp.pop();
+      for (const e of (inAdj.get(cur) || [])) {
+        if ((!allowedIds || allowedIds.has(e.from)) && !up.has(e.from)) { up.add(e.from); qUp.push(e.from); }
+      }
+    }
+    while (qDown.length) {
+      const cur = qDown.pop();
+      for (const e of (outAdj.get(cur) || [])) {
+        if ((!allowedIds || allowedIds.has(e.to)) && !down.has(e.to)) { down.add(e.to); qDown.push(e.to); }
+      }
+    }
+    return { up, down, all: new Set([...up, ...down]) };
+  }
+
+  // =========================================================================
+  // VIEW 1: SYSTEM TOPOLOGY
+  // =========================================================================
+  const sysSvg = document.getElementById('sys-svg');
+  const sysVp = makeViewport(document.getElementById('sys-canvas-wrap'), sysSvg);
+  function renderSystemMap() {
+    sysSvg.innerHTML = '';
+    ensureDefs(sysSvg, 'sys');
+    const g = el('g');
+    sysSvg.appendChild(g);
+
+    const colNodes = [[], [], [], []];
+    Object.entries(DATA.containers).forEach(([cid, c]) => {
+      const st = DATA.containerStats[cid] || {};
+      colNodes[0].push({ id: 'ctr:' + cid, cid, kind: 'container', title: c.name, sub: `${st.routes || 0} 路由 · ${st.actions || 0} Action · ${st.tasks || 0} Task`, color: c.color, bg: c.bg });
+    });
+    DATA.nodes.filter(n => n.layer === 'PORT').forEach(n => {
+      colNodes[1].push({ id: n.id, kind: 'node', title: n.name, sub: n.subtitle || 'Port', color: '#d97706', bg: '#fffbeb', rawNode: n });
+    });
+    DATA.nodes.filter(n => n.layer === 'ADAPTER').forEach(n => {
+      colNodes[2].push({ id: n.id, kind: 'node', title: n.name, sub: n.subtitle || 'Adapter', color: '#059669', bg: '#ecfdf5', rawNode: n });
+    });
+    DATA.nodes.filter(n => n.layer === 'EXTERNAL').forEach(n => {
+      colNodes[3].push({ id: n.id, kind: 'node', title: n.name, sub: n.doc || 'External', color: '#7c3aed', bg: '#f5f3ff', rawNode: n });
+    });
+
+    const sysEdges = [];
+    const seenE = new Set();
+    const pushE = (from, to, kind) => {
+      const k = from + '->' + to;
+      if (seenE.has(k)) return;
+      seenE.add(k);
+      sysEdges.push({ from, to, kind });
+    };
+    // Container -> Port
+    for (const cid of Object.keys(DATA.containers)) {
+      const visited = new Set();
+      const stack = DATA.nodes.filter(n => n.domain === cid).map(n => n.id);
+      stack.forEach(id => visited.add(id));
+      while (stack.length) {
+        const cur = stack.pop();
+        for (const e of (outAdj.get(cur) || [])) {
+          const tgt = nodeById.get(e.to);
+          if (!tgt) continue;
+          if (tgt.layer === 'PORT') pushE('ctr:' + cid, tgt.id, 'calls');
+          else if (tgt.domain === cid && !visited.has(tgt.id)) { visited.add(tgt.id); stack.push(tgt.id); }
+        }
+      }
+    }
+    // Port -> Adapter & Adapter -> External
+    for (const e of DATA.edges) {
+      const u = nodeById.get(e.from), v = nodeById.get(e.to);
+      if (!u || !v) continue;
+      if (u.layer === 'PORT' && v.layer === 'ADAPTER') pushE(u.id, v.id, 'implements');
+      if (u.layer === 'ADAPTER' && v.layer === 'EXTERNAL') pushE(u.id, v.id, 'external');
+    }
+
+    const colTitles = ['1. 容器与技术入口', '2. Ship 契约端口', '3. 基础设施适配器', '4. 外部存储与系统'];
+    const colW = 240, nodeH = 68, colGap = 90, rowGap = 16, padX = 32, padTop = 58;
+    const maxRows = Math.max(1, ...colNodes.map(c => c.length));
+    const totalH = padTop + maxRows * (nodeH + rowGap) + 28;
+    const totalW = padX * 2 + 4 * colW + 3 * colGap;
+    const pos = new Map();
+
+    colNodes.forEach((list, ci) => {
+      const x = padX + ci * (colW + colGap);
+      g.appendChild(el('rect', { x: x - 10, y: 12, width: colW + 20, height: totalH - 16, rx: 12, fill: 'rgba(255,255,255,0.7)', stroke: '#e2e8f0' }));
+      g.appendChild(el('text', { x, y: 36, 'font-size': 12.5, 'font-weight': 700, fill: '#0f172a' }, `${colTitles[ci]} (${list.length})`));
+      const colH = list.length * (nodeH + rowGap) - rowGap;
+      const startY = padTop + Math.max(0, (totalH - padTop - 24 - colH) / 2);
+      list.forEach((n, idx) => {
+        pos.set(n.id, { ...n, x, y: startY + idx * (nodeH + rowGap), w: colW, h: nodeH });
+      });
+    });
+
+    const edgeEls = [];
+    for (const e of sysEdges) {
+      const a = pos.get(e.from), b = pos.get(e.to);
+      if (!a || !b) continue;
+      const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2;
+      const dx = Math.max(40, Math.abs(x2 - x1) * 0.45);
+      const d = `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+      const stroke = e.kind === 'implements' ? '#d97706' : e.kind === 'external' ? '#10b981' : '#94a3b8';
+      const marker = e.kind === 'implements' ? 'url(#sys-arr-impl)' : e.kind === 'external' ? 'url(#sys-arr-ext)' : 'url(#sys-arr-default)';
+      const p = el('path', { d, class: 'g-edge', stroke, 'stroke-width': 1.5, opacity: 0.65, 'stroke-dasharray': e.kind === 'implements' ? '5 3' : 'none', 'marker-end': marker });
+      g.appendChild(p);
+      edgeEls.push({ el: p, e, baseMarker: marker });
+    }
+
+    const nodeEls = new Map();
+    for (const n of pos.values()) {
+      const ng = el('g', { class: 'g-node', transform: `translate(${n.x},${n.y})` });
+      ng.appendChild(el('rect', { class: 'card-bg', width: n.w, height: n.h, rx: 10, fill: n.bg, stroke: '#cbd5e1', 'stroke-width': 1.3 }));
+      ng.appendChild(el('rect', { width: 5, height: n.h - 14, x: 5, y: 7, rx: 2.5, fill: n.color }));
+      ng.appendChild(el('text', { x: 18, y: 26, 'font-size': 12.8, 'font-weight': 700, fill: '#0f172a', class: 'mono' }, trunc(n.title, 25)));
+      ng.appendChild(el('text', { x: 18, y: 44, 'font-size': 11, fill: '#475569' }, trunc(n.sub, 30)));
+      if (n.kind === 'container') {
+        ng.appendChild(el('text', { x: 18, y: 60, 'font-size': 10.5, 'font-weight': 600, fill: n.color }, '双击下钻容器 Call Graph →'));
+      }
+      ng.addEventListener('click', ev => {
+        ev.stopPropagation();
+        highlightSys(n.id);
+        if (n.rawNode) showNodeInspector(n.rawNode);
+      });
+      if (n.kind === 'container') {
+        ng.addEventListener('dblclick', ev => { ev.stopPropagation(); openContainerFocus(n.cid, null, false); });
+      }
+      g.appendChild(ng);
+      nodeEls.set(n.id, ng);
+    }
+
+    function highlightSys(focusId) {
+      if (!focusId) {
+        nodeEls.forEach(ng => ng.classList.remove('dim', 'selected'));
+        edgeEls.forEach(x => { x.el.classList.remove('dim', 'hi-up', 'hi-down'); x.el.setAttribute('marker-end', x.baseMarker); });
+        return;
+      }
+      const up = new Set([focusId]), down = new Set([focusId]);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const e of sysEdges) {
+          if (up.has(e.to) && !up.has(e.from)) { up.add(e.from); changed = true; }
+          if (down.has(e.from) && !down.has(e.to)) { down.add(e.to); changed = true; }
+        }
+      }
+      const keep = new Set([...up, ...down]);
+      nodeEls.forEach((ng, id) => {
+        ng.classList.toggle('dim', !keep.has(id));
+        ng.classList.toggle('selected', id === focusId);
+      });
+      edgeEls.forEach(({ el: p, e, baseMarker }) => {
+        p.classList.remove('dim', 'hi-up', 'hi-down');
+        if (down.has(e.from) && down.has(e.to) && e.to !== focusId) { p.classList.add('hi-down'); p.setAttribute('marker-end', 'url(#sys-arr-down)'); }
+        else if (up.has(e.from) && up.has(e.to) && e.from !== focusId) { p.classList.add('hi-up'); p.setAttribute('marker-end', 'url(#sys-arr-up)'); }
+        else { p.classList.add('dim'); p.setAttribute('marker-end', baseMarker); }
+      });
+    }
+    sysSvg.onclick = () => highlightSys(null);
+    document.getElementById('sys-clear').onclick = () => highlightSys(null);
+    sysVp.setRoot(g, totalW, totalH);
+  }
+  document.getElementById('sys-fit').onclick = () => sysVp.fit();
+  document.getElementById('sys-zoom-in').onclick = () => sysVp.zoomBy(1.2);
+  document.getElementById('sys-zoom-out').onclick = () => sysVp.zoomBy(0.83);
+  document.getElementById('sys-zoom-reset').onclick = () => sysVp.fit();
+
+  // =========================================================================
+  // VIEW 2: CONTAINER INTERNAL CALL GRAPH
+  // =========================================================================
+  const cgSvg = document.getElementById('cg-svg');
+  const cgVp = makeViewport(document.getElementById('cg-canvas-wrap'), cgSvg);
+  const cgState = { domain: bizContainers[0] || Object.keys(DATA.containers)[0] || 'system', selectedId: null, isolate: false, showDomain: true, showInfra: true };
+  let cgRenderedNodes = new Map(), cgRenderedEdges = [];
+
+  const domainPillsEl = document.getElementById('domain-pills');
+  Object.entries(DATA.containers).forEach(([cid, c]) => {
+    const btn = document.createElement('button');
+    btn.className = 'pill-btn' + (cid === cgState.domain ? ' active' : '');
+    btn.dataset.cid = cid;
+    btn.innerHTML = `<span class="pill-dot" style="background:${c.color}"></span>${esc(c.name)}`;
+    btn.onclick = () => {
+      cgState.domain = cid; cgState.selectedId = null; cgState.isolate = false;
+      document.getElementById('opt-isolate').checked = false;
+      updateDomainPills(); renderContainerGraph();
+    };
+    domainPillsEl.appendChild(btn);
+  });
+  function updateDomainPills() {
+    domainPillsEl.querySelectorAll('.pill-btn').forEach(b => b.classList.toggle('active', b.dataset.cid === cgState.domain));
+  }
+
+  function buildContainerNodeSet(cid) {
+    const set = new Set();
+    for (const n of DATA.nodes) {
+      if (n.domain === cid) {
+        if (n.layer === 'DOMAIN' && !cgState.showDomain && !cgState.isolate) continue;
+        set.add(n.id);
+      }
+    }
+    if (cgState.showInfra) {
+      const stack = [...set];
+      while (stack.length) {
+        const cur = stack.pop();
+        for (const e of (outAdj.get(cur) || [])) {
+          const tgt = nodeById.get(e.to);
+          if (!tgt) continue;
+          if ((tgt.domain === 'ship' || tgt.domain === 'infra' || tgt.domain === 'external') && !set.has(tgt.id)) {
+            set.add(tgt.id); stack.push(tgt.id);
+          }
+        }
+      }
+    }
+    return set;
+  }
+
+  function renderContainerGraph() {
+    cgSvg.innerHTML = '';
+    ensureDefs(cgSvg, 'cg');
+    const g = el('g');
+    cgSvg.appendChild(g);
+
+    let allowed = buildContainerNodeSet(cgState.domain);
+    if (cgState.isolate && cgState.selectedId) {
+      const fullAllowed = new Set(allowed);
+      for (const n of DATA.nodes) {
+        if (n.domain === cgState.domain || n.domain === 'ship' || n.domain === 'infra' || n.domain === 'external') fullAllowed.add(n.id);
+      }
+      fullAllowed.add(cgState.selectedId);
+      allowed = collectConnectedSubgraph(cgState.selectedId, fullAllowed).all;
+    }
+
+    const nodes = [...allowed].map(id => nodeById.get(id)).filter(Boolean);
+    const edges = DATA.edges.filter(e => allowed.has(e.from) && allowed.has(e.to));
+
+    const cols = new Map();
+    for (const n of nodes) {
+      const c = (LAYER_META[n.layer] || { col: 2 }).col;
+      if (!cols.has(c)) cols.set(c, []);
+      cols.get(c).push(n);
+    }
+    const activeCols = [...cols.keys()].sort((a, b) => a - b);
+    activeCols.forEach(c => cols.get(c).sort((a, b) => a.name.localeCompare(b.name)));
+
+    // 2 barycenter passes to minimize crossings
+    const rankMap = new Map();
+    const refreshRanks = () => activeCols.forEach(c => cols.get(c).forEach((n, i) => rankMap.set(n.id, i)));
+    refreshRanks();
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 1; i < activeCols.length; i++) {
+        const c = activeCols[i];
+        cols.get(c).sort((a, b) => {
+          const avg = id => {
+            const inc = edges.filter(e => e.to === id).map(e => rankMap.get(e.from)).filter(v => v !== undefined);
+            return inc.length ? inc.reduce((s, v) => s + v, 0) / inc.length : 1e6;
+          };
+          return avg(a.id) - avg(b.id) || a.name.localeCompare(b.name);
+        });
+        refreshRanks();
+      }
+    }
+
+    const nodeW = 224, nodeH = 52, colGap = 76, rowGap = 16, padTop = 64, padLeft = 28;
+    const maxRows = Math.max(1, ...activeCols.map(c => cols.get(c).length));
+    const totalH = padTop + maxRows * (nodeH + rowGap) + 32;
+    const totalW = padLeft * 2 + activeCols.length * nodeW + Math.max(0, activeCols.length - 1) * colGap;
+
+    const colPosX = new Map();
+    activeCols.forEach((c, idx) => {
+      const x = padLeft + idx * (nodeW + colGap);
+      colPosX.set(c, x);
+      const sw = SWIMLANES.find(s => s.col === c) || { title: `Layer ${c}`, sub: '' };
+      g.appendChild(el('rect', { x: x - 10, y: 12, width: nodeW + 20, height: totalH - 16, rx: 12, fill: 'rgba(255,255,255,0.7)', stroke: '#e2e8f0' }));
+      g.appendChild(el('text', { x, y: 34, 'font-size': 12.5, 'font-weight': 700, fill: '#0f172a' }, `${sw.title} (${cols.get(c).length})`));
+      g.appendChild(el('text', { x, y: 49, 'font-size': 10.5, fill: '#64748b' }, sw.sub));
+    });
+
+    const pos = new Map();
+    activeCols.forEach(c => {
+      const list = cols.get(c);
+      const colH = list.length * (nodeH + rowGap) - rowGap;
+      const startY = padTop + Math.max(0, (totalH - padTop - 24 - colH) / 2);
+      const x = colPosX.get(c);
+      list.forEach((n, idx) => pos.set(n.id, { x, y: startY + idx * (nodeH + rowGap), w: nodeW, h: nodeH, node: n }));
+    });
+
+    cgRenderedEdges = [];
+    for (const e of edges) {
+      const a = pos.get(e.from), b = pos.get(e.to);
+      if (!a || !b) continue;
+      const forward = a.x <= b.x;
+      const x1 = forward ? a.x + a.w : a.x, x2 = forward ? b.x : b.x + b.w;
+      const y1 = a.y + a.h / 2, y2 = b.y + b.h / 2;
+      const dx = Math.max(36, Math.abs(x2 - x1) * 0.45);
+      const d = a.x === b.x
+        ? `M ${a.x + a.w} ${y1} C ${a.x + a.w + 36} ${y1}, ${a.x + a.w + 36} ${y2}, ${a.x + a.w} ${y2}`
+        : `M ${x1} ${y1} C ${forward ? x1 + dx : x1 - dx} ${y1}, ${forward ? x2 - dx : x2 + dx} ${y2}, ${x2} ${y2}`;
+      const stroke = e.kind === 'implements' ? '#d97706' : e.kind === 'external' ? '#10b981' : '#94a3b8';
+      const marker = e.kind === 'implements' ? 'url(#cg-arr-impl)' : e.kind === 'external' ? 'url(#cg-arr-ext)' : 'url(#cg-arr-default)';
+      const p = el('path', { d, class: 'g-edge', stroke, 'stroke-width': 1.4, opacity: 0.6, 'stroke-dasharray': e.kind === 'implements' ? '5 3' : 'none', 'marker-end': marker });
+      g.appendChild(p);
+      cgRenderedEdges.push({ el: p, e, baseMarker: marker });
+    }
+
+    cgRenderedNodes = new Map();
+    for (const [id, box] of pos.entries()) {
+      const n = box.node;
+      const lm = LAYER_META[n.layer] || { color: '#475569', bg: '#fff', border: '#cbd5e1', label: n.layer };
+      const ng = el('g', { class: 'g-node', transform: `translate(${box.x},${box.y})` });
+      ng.appendChild(el('rect', { class: 'card-bg', width: box.w, height: box.h, rx: 8, fill: lm.bg, stroke: lm.border, 'stroke-width': 1.3 }));
+      ng.appendChild(el('rect', { width: 4, height: box.h - 12, x: 4, y: 6, rx: 2, fill: lm.color }));
+      ng.appendChild(el('text', { x: 14, y: 22, 'font-size': 12, 'font-weight': 700, fill: '#0f172a', class: 'mono' }, trunc(n.name, 25)));
+      const sub = n.routes && n.routes.length ? `${n.routes.length} 条路由 · ${trunc(n.doc, 16)}` : trunc(n.doc || n.subtitle || lm.label, 27);
+      ng.appendChild(el('text', { x: 14, y: 39, 'font-size': 10.2, fill: '#475569' }, sub));
+      ng.addEventListener('click', ev => { ev.stopPropagation(); selectCgNode(id); });
+      ng.addEventListener('dblclick', ev => {
+        ev.stopPropagation();
+        cgState.selectedId = id; cgState.isolate = !cgState.isolate;
+        document.getElementById('opt-isolate').checked = cgState.isolate;
+        renderContainerGraph(); showNodeInspector(n);
+      });
+      g.appendChild(ng);
+      cgRenderedNodes.set(id, { ...box, el: ng });
+    }
+
+    cgSvg.onclick = () => { if (!cgState.isolate) selectCgNode(null); };
+    cgVp.setRoot(g, totalW, totalH);
+    if (cgState.selectedId && cgRenderedNodes.has(cgState.selectedId)) applyCgHighlight(cgState.selectedId);
+    document.getElementById('cg-hint').textContent = `当前展示 ${nodes.length} 节点 / ${edges.length} 条调用边 · 单击高亮上下游（蓝=上游 / 绿=下游）· 双击隔离聚焦子图`;
+  }
+
+  function applyCgHighlight(focusId) {
+    if (!focusId || !cgRenderedNodes.has(focusId)) {
+      cgRenderedNodes.forEach(b => b.el.classList.remove('dim', 'selected'));
+      cgRenderedEdges.forEach(x => { x.el.classList.remove('dim', 'hi-up', 'hi-down'); x.el.setAttribute('marker-end', x.baseMarker); });
+      return;
+    }
+    const sub = collectConnectedSubgraph(focusId, new Set(cgRenderedNodes.keys()));
+    cgRenderedNodes.forEach((b, id) => { b.el.classList.toggle('dim', !sub.all.has(id)); b.el.classList.toggle('selected', id === focusId); });
+    cgRenderedEdges.forEach(({ el: p, e, baseMarker }) => {
+      p.classList.remove('dim', 'hi-up', 'hi-down');
+      if (sub.down.has(e.from) && sub.down.has(e.to) && e.to !== focusId) { p.classList.add('hi-down'); p.setAttribute('marker-end', 'url(#cg-arr-down)'); }
+      else if (sub.up.has(e.from) && sub.up.has(e.to) && e.from !== focusId) { p.classList.add('hi-up'); p.setAttribute('marker-end', 'url(#cg-arr-up)'); }
+      else { p.classList.add('dim'); p.setAttribute('marker-end', baseMarker); }
+    });
+  }
+  function selectCgNode(id) {
+    cgState.selectedId = id; applyCgHighlight(id);
+    if (id && nodeById.has(id)) showNodeInspector(nodeById.get(id));
+  }
+  function openContainerFocus(cid, nodeId, isolate) {
+    cgState.domain = cid; cgState.selectedId = nodeId; cgState.isolate = isolate;
+    document.getElementById('opt-isolate').checked = isolate;
+    updateDomainPills(); switchTab('container'); renderContainerGraph();
+    if (nodeId && nodeById.has(nodeId)) showNodeInspector(nodeById.get(nodeId));
+  }
+
+  document.getElementById('opt-isolate').onchange = e => {
+    cgState.isolate = e.target.checked;
+    if (cgState.isolate && !cgState.selectedId) cgState.selectedId = [...cgRenderedNodes.keys()][0] || null;
+    renderContainerGraph();
+  };
+  document.getElementById('opt-domain').onchange = e => { cgState.showDomain = e.target.checked; renderContainerGraph(); };
+  document.getElementById('opt-infra').onchange = e => { cgState.showInfra = e.target.checked; renderContainerGraph(); };
+  document.getElementById('cg-clear').onclick = () => { cgState.selectedId = null; cgState.isolate = false; document.getElementById('opt-isolate').checked = false; renderContainerGraph(); };
+  document.getElementById('cg-fit').onclick = () => cgVp.fit();
+  document.getElementById('cg-zoom-in').onclick = () => cgVp.zoomBy(1.2);
+  document.getElementById('cg-zoom-out').onclick = () => cgVp.zoomBy(0.83);
+  document.getElementById('cg-zoom-reset').onclick = () => cgVp.fit();
+
+  // =========================================================================
+  // VIEW 3: TOPOLOGY AUDIT
+  // =========================================================================
+  function renderTopologyAudit() {
+    const t = DATA.topology;
+    document.getElementById('topo-summary-text').textContent =
+      `共 ${t.nodeCount} 节点 / ${t.edgeCount} 边 · 环数 ${t.cycleCount} · 孤立节点 ${t.orphanCount} · 最大深度 ${t.maxDepth}`;
+    document.getElementById('topo-rules-grid').innerHTML = t.rules.map(r => {
+      const cls = r.status === 'PASS' ? 'badge-pass' : r.status === 'FAIL' ? 'badge-fail' : 'badge-skip';
+      return `<div class="rule-card ${r.status === 'FAIL' ? 'fail' : ''}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+          <strong>${esc(r.id)} · ${esc(r.title)}</strong>
+          <span class="badge ${cls}">${esc(r.status)}</span>
+        </div>
+        <div style="font-size:12px;color:var(--ink-2)">${esc(r.description)}</div>
+        ${r.details.length ? `<ul style="margin:4px 0 0 16px;padding:0;font-size:11.5px;color:#b91c1c">${r.details.map(d => `<li class="mono">${esc(d)}</li>`).join('')}</ul>` : ''}
+      </div>`;
+    }).join('');
+
+    const tbody = document.getElementById('topo-metrics-tbody');
+    tbody.innerHTML = t.nodeMetrics.map(m => {
+      const lm = LAYER_META[m.layer] || { label: m.layer, color: '#475569', bg: '#f1f5f9' };
+      const reach = m.reachableFromIngress ? '<span class="badge badge-pass">可达</span>' : '<span class="badge badge-skip">不可达</span>';
+      return `<tr>
+        <td class="mono" style="font-weight:600">${esc(m.name)}</td>
+        <td><span class="badge" style="background:${lm.bg};color:${lm.color}">${esc(lm.label)}</span></td>
+        <td>${esc(m.domain)}</td>
+        <td class="mono">${m.inDegree}</td>
+        <td class="mono">${m.outDegree}</td>
+        <td class="mono">${m.maxDepth}</td>
+        <td>${reach}</td>
+        <td><button class="btn-sm" data-focus-node="${esc(m.id)}">聚焦 →</button></td>
+      </tr>`;
+    }).join('');
+    tbody.querySelectorAll('[data-focus-node]').forEach(btn => {
+      btn.onclick = () => {
+        const n = nodeById.get(btn.dataset.focusNode);
+        if (!n) return;
+        const dom = DATA.containers[n.domain] ? n.domain : (bizContainers[0] || 'system');
+        openContainerFocus(dom, n.id, true);
+      };
+    });
+  }
+
+  // =========================================================================
+  // VIEW 4: ROUTES & WORKERS
+  // =========================================================================
+  document.getElementById('worker-heading').textContent = `后台调度与守护工作器（${DATA.workers.length} 个）`;
+  document.getElementById('route-heading').textContent = `HTTP API 路由索引（${DATA.routes.length} 条）`;
+  const workerGrid = document.getElementById('worker-grid');
+  workerGrid.innerHTML = DATA.workers.length ? DATA.workers.map(w => {
+    const cm = DATA.containers[w.domain] || { name: w.domain, color: '#475569', bg: '#f1f5f9' };
+    return `<div class="worker-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+        <strong class="mono" style="font-size:12.5px">${esc(w.name)}</strong>
+        <span class="badge" style="background:${cm.bg};color:${cm.color}">${esc(cm.name)}</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted)">${esc(w.doc || '后台调度工作器')}</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px">
+        <span class="mono" style="font-size:11px;color:var(--muted)">${esc(w.file)}:${w.line}</span>
+        <button class="btn-sm" data-trace-worker="${esc(w.id)}" data-trace-domain="${esc(w.domain)}">追踪 →</button>
+      </div>
+    </div>`;
+  }).join('') : '<div style="font-size:12px;color:var(--muted);padding:6px 0">当前无后台调度器（在 containers/&lt;domain&gt;/ui/scheduler 新增后自动识别）。</div>';
+  workerGrid.querySelectorAll('[data-trace-worker]').forEach(btn => {
+    btn.onclick = () => openContainerFocus(btn.dataset.traceDomain, btn.dataset.traceWorker, true);
+  });
+
+  const routeDomainSel = document.getElementById('route-domain');
+  Object.entries(DATA.containers).forEach(([cid, c]) => {
+    const opt = document.createElement('option');
+    opt.value = cid; opt.textContent = `${c.name} (${(DATA.containerStats[cid] || {}).routes || 0})`;
+    routeDomainSel.appendChild(opt);
+  });
+
+  function renderRoutesTable() {
+    const q = document.getElementById('route-q').value.trim().toLowerCase();
+    const dom = routeDomainSel.value;
+    const method = document.getElementById('route-method').value;
+    const filtered = DATA.routes.filter(r => {
+      if (dom && r.domain !== dom) return false;
+      if (method && r.method !== method) return false;
+      if (q && !`${r.method} ${r.path} ${r.summary} ${r.controller} ${(r.actions || []).join(' ')}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    document.getElementById('route-count').textContent = `显示 ${filtered.length} / ${DATA.routes.length} 条`;
+    const tbody = document.getElementById('route-tbody');
+    tbody.innerHTML = filtered.map(r => {
+      const cm = DATA.containers[r.domain] || { name: r.domain, color: '#475569', bg: '#f1f5f9' };
+      const firstAction = (r.actions && r.actions[0]) ? nodeByName.get(r.actions[0]) : null;
+      const focusNode = firstAction || nodeByName.get(r.controller);
+      const exts = [];
+      if (focusNode) {
+        collectConnectedSubgraph(focusNode.id, null).down.forEach(id => {
+          if (id.startsWith('ext:')) exts.push(nodeById.get(id)?.name || id);
+        });
+      }
+      return `<tr>
+        <td><span class="http-m http-${esc(r.method)}">${esc(r.method)}</span></td>
+        <td><div class="mono" style="font-weight:600;font-size:12px">${esc(r.path)}</div>${r.summary ? `<div style="font-size:11.5px;color:var(--muted)">${esc(r.summary)}</div>` : ''}</td>
+        <td><span class="badge" style="background:${cm.bg};color:${cm.color}">${esc(cm.name)}</span></td>
+        <td><div class="mono" style="font-size:11.5px">${esc(r.controller)}.${esc(r.fn)}</div>${r.actions && r.actions.length ? `<div class="mono" style="font-size:11px;color:#4f46e5">→ ${esc(r.actions.join(', '))}</div>` : '<div style="font-size:11px;color:var(--muted)">技术入口</div>'}</td>
+        <td>${exts.map(x => `<span class="badge" style="background:#f5f3ff;color:#7c3aed;margin:1px">${esc(x)}</span>`).join('') || '<span style="color:var(--muted)">—</span>'}</td>
+        <td>${focusNode ? `<button class="btn-sm" data-trace-route="${esc(focusNode.id)}" data-trace-dom="${esc(r.domain)}">追踪 →</button>` : ''}</td>
+      </tr>`;
+    }).join('');
+    tbody.querySelectorAll('[data-trace-route]').forEach(btn => {
+      btn.onclick = () => openContainerFocus(btn.dataset.traceDom, btn.dataset.traceRoute, true);
+    });
+  }
+  document.getElementById('route-q').oninput = renderRoutesTable;
+  routeDomainSel.onchange = renderRoutesTable;
+  document.getElementById('route-method').onchange = renderRoutesTable;
+
+  // Global search `/`
+  const gsInput = document.getElementById('global-search');
+  const gsDrop = document.getElementById('search-dropdown');
+  window.addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); gsInput.focus(); }
+    else if (e.key === 'Escape') { gsDrop.classList.remove('open'); gsInput.blur(); }
+  });
+  gsInput.addEventListener('input', () => {
+    const q = gsInput.value.trim().toLowerCase();
+    if (!q) { gsDrop.classList.remove('open'); return; }
+    const matches = [];
+    for (const n of DATA.nodes) {
+      if (n.name.toLowerCase().includes(q) || (n.doc || '').toLowerCase().includes(q)) {
+        matches.push({ label: n.name, sub: n.doc || n.layer, badge: (LAYER_META[n.layer] || {}).short || n.layer, node: n });
+      }
+      if (matches.length >= 14) break;
+    }
+    gsDrop.innerHTML = matches.length ? matches.map((m, i) => `
+      <button class="search-item" data-idx="${i}">
+        <div style="min-width:0"><div class="mono" style="font-size:12px;font-weight:600">${esc(m.label)}</div><div style="font-size:11px;color:var(--muted)">${esc(trunc(m.sub, 42))}</div></div>
+        <span class="badge" style="background:var(--primary-soft);color:var(--primary)">${esc(m.badge)}</span>
+      </button>`).join('') : `<div style="padding:12px;color:var(--muted);font-size:12px">未找到匹配节点</div>`;
+    gsDrop.querySelectorAll('.search-item').forEach(btn => {
+      btn.onclick = () => {
+        const m = matches[Number(btn.dataset.idx)];
+        gsDrop.classList.remove('open'); gsInput.value = '';
+        const dom = DATA.containers[m.node.domain] ? m.node.domain : (bizContainers[0] || 'system');
+        openContainerFocus(dom, m.node.id, true);
+      };
+    });
+    gsDrop.classList.add('open');
+  });
+  document.addEventListener('click', e => { if (!e.target.closest('.global-search-wrap')) gsDrop.classList.remove('open'); });
+
+  renderSystemMap();
+  updateDomainPills();
+  renderContainerGraph();
+  renderTopologyAudit();
+  renderRoutesTable();
+  requestAnimationFrame(() => sysVp.fit());
+  window.addEventListener('resize', () => { if (activeTab === 'system') sysVp.fit(); if (activeTab === 'container') cgVp.fit(); });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+formatters:
+  enable:
+    - gofumpt
+    - gci
+  settings:
+    gofumpt:
+      extra-rules: true
+    gci:
+      sections:
+        - standard
+        - default
+        - prefix(go-framework)
+  exclusions:
+    generated: strict
+    paths:
+      - internal/infrastructure/persistence/.+/gen
+
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - contextcheck
+    - errcheck
+    - errorlint
+    - exhaustive
+    - gocritic
+    - gosec
+    - govet
+    - ineffassign
+    - misspell
+    - nolintlint
+    - revive
+    - sqlclosecheck
+    - staticcheck
+    - unconvert
+    - unparam
+    - unused
+  settings:
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: exported
+          disabled: false
+        - name: var-naming
+        - name: error-return
+        - name: error-strings
+        - name: context-as-argument
+        - name: dot-imports
+  exclusions:
+    generated: strict
+    paths:
+      - internal/infrastructure/persistence/.+/gen
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
+          - bodyclose
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

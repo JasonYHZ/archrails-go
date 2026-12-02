@@ -1,0 +1,14 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    queries: "internal/infrastructure/persistence/postgres/queries"
+    schema: "migrations"
+    gen:
+      go:
+        package: "gen"
+        out: "internal/infrastructure/persistence/postgres/gen"
+        sql_package: "pgx/v5"
+        emit_empty_slices: true
+        overrides:
+          - db_type: "timestamptz"
+            go_type: "time.Time"

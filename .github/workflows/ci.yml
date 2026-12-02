@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Verify module checksums
+        run: go mod verify
+      - name: Run architecture guard, topology checks, and call-graph drift check
+        run: |
+          go test -v ./tools/archguard
+          go run ./tools/archguard -root . -check-graph-drift docs/CALL_GRAPH.html
+      - name: Verify sqlc schema/queries and generated code drift
+        run: |
+          go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
+          sqlc compile
+          sqlc diff
+      - name: Run golangci-lint formatter check and linter
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.15.0
+          args: --timeout=5m
+      - name: Verify formatting with golangci-lint fmt
+        run: golangci-lint fmt --diff
+      - name: Run unit and integration tests with race detector
+        run: go test -race -count=1 ./...
+      - name: Build production binary
+        run: go build -o bin/app ./cmd/app
