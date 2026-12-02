@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"go-framework/internal/containers/notes/tasks"
-	"go-framework/internal/ship/contracts/model"
+	"archrails-go/internal/containers/notes/tasks"
+	"archrails-go/internal/ship/contracts/model"
 )
 
 type fixedClock struct{ now time.Time }

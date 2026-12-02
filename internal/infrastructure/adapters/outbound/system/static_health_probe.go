@@ -3,7 +3,7 @@ package system
 import (
 	"context"
 
-	"go-framework/internal/ship/contracts/ports"
+	"archrails-go/internal/ship/contracts/ports"
 )
 
 // StaticHealthProbe 用于内存演示模式返回静态组件状态。

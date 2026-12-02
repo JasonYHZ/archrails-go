@@ -3,9 +3,9 @@ package actions
 import (
 	"context"
 
-	"go-framework/internal/containers/notes/contracts"
-	"go-framework/internal/containers/notes/tasks"
-	"go-framework/internal/ship/contracts/ports"
+	"archrails-go/internal/containers/notes/contracts"
+	"archrails-go/internal/containers/notes/tasks"
+	"archrails-go/internal/ship/contracts/ports"
 )
 
 // CreateNoteAction 编排新建备忘项用例：先通过 PrepareNoteTask 构造并校验实体，再经 NoteStore 原子持久化。

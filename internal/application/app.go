@@ -10,14 +10,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	noteactions "go-framework/internal/containers/notes/actions"
-	notetasks "go-framework/internal/containers/notes/tasks"
-	notehttp "go-framework/internal/containers/notes/ui/http"
-	inboundhttp "go-framework/internal/infrastructure/adapters/inbound/http"
-	"go-framework/internal/infrastructure/adapters/outbound/memory"
-	"go-framework/internal/infrastructure/adapters/outbound/system"
-	pgadapter "go-framework/internal/infrastructure/persistence/postgres/adapter"
-	"go-framework/internal/ship/contracts/ports"
+	noteactions "archrails-go/internal/containers/notes/actions"
+	notetasks "archrails-go/internal/containers/notes/tasks"
+	notehttp "archrails-go/internal/containers/notes/ui/http"
+	inboundhttp "archrails-go/internal/infrastructure/adapters/inbound/http"
+	"archrails-go/internal/infrastructure/adapters/outbound/memory"
+	"archrails-go/internal/infrastructure/adapters/outbound/system"
+	pgadapter "archrails-go/internal/infrastructure/persistence/postgres/adapter"
+	"archrails-go/internal/ship/contracts/ports"
 )
 
 // App 持有完整装配后的 HTTP 服务与底层资源关闭回调。
@@ -49,7 +49,7 @@ func NewApp(ctx context.Context, cfg Config, logger *slog.Logger) (*App, error) 
 	archiveNote := noteactions.NewArchiveNoteAction(store, clock)
 
 	router, api := inboundhttp.NewRouterAndAPI(
-		"Go Framework 示例 API",
+		"ArchRails Go 示例 API",
 		"0.1.0",
 		"基于 Porto 架构与强 CI 门禁的 Go 工程模板接口文档。",
 	)

@@ -3,9 +3,9 @@ package actions
 import (
 	"context"
 
-	"go-framework/internal/containers/notes/contracts"
-	"go-framework/internal/containers/notes/domain"
-	"go-framework/internal/ship/contracts/ports"
+	"archrails-go/internal/containers/notes/contracts"
+	"archrails-go/internal/containers/notes/domain"
+	"archrails-go/internal/ship/contracts/ports"
 )
 
 // ArchiveNoteAction 将处于 ACTIVE 状态的备忘项归档为 ARCHIVED。

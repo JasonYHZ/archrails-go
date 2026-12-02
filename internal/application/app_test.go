@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"go-framework/internal/application"
+	"archrails-go/internal/application"
 )
 
 func TestAppNotesHTTPAndOpenAPIIntegration(t *testing.T) {

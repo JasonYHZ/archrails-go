@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"go-framework/internal/containers/notes/domain"
-	"go-framework/internal/ship/contracts/model"
-	"go-framework/internal/ship/exception"
+	"archrails-go/internal/containers/notes/domain"
+	"archrails-go/internal/ship/contracts/model"
+	"archrails-go/internal/ship/exception"
 )
 
 func TestValidateAndNormalize(t *testing.T) {

@@ -3,9 +3,9 @@ package tasks
 import (
 	"fmt"
 
-	"go-framework/internal/containers/notes/domain"
-	"go-framework/internal/ship/contracts/model"
-	"go-framework/internal/ship/contracts/ports"
+	"archrails-go/internal/containers/notes/domain"
+	"archrails-go/internal/ship/contracts/model"
+	"archrails-go/internal/ship/contracts/ports"
 )
 
 // PrepareNoteTask 负责校验并归一化新建备忘项输入，结合统一时钟与 ID 生成器构造待持久化的 Note 值对象。

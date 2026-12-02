@@ -7,7 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"go-framework/internal/application"
+	"archrails-go/internal/application"
 )
 
 func main() {

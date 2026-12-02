@@ -3,9 +3,9 @@ package actions
 import (
 	"context"
 
-	"go-framework/internal/containers/notes/contracts"
-	"go-framework/internal/containers/notes/domain"
-	"go-framework/internal/ship/contracts/ports"
+	"archrails-go/internal/containers/notes/contracts"
+	"archrails-go/internal/containers/notes/domain"
+	"archrails-go/internal/ship/contracts/ports"
 )
 
 // GetNoteAction 查询单个备忘项详情。由于本用例为单一只读步骤，直接调用 NoteStore，不构造多余的透传 Task。

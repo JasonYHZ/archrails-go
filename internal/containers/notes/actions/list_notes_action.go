@@ -3,9 +3,9 @@ package actions
 import (
 	"context"
 
-	"go-framework/internal/containers/notes/contracts"
-	"go-framework/internal/containers/notes/domain"
-	"go-framework/internal/ship/contracts/ports"
+	"archrails-go/internal/containers/notes/contracts"
+	"archrails-go/internal/containers/notes/domain"
+	"archrails-go/internal/ship/contracts/ports"
 )
 
 // ListNotesAction 按创建时间倒序分页列出备忘项。分页边界由领域规则约束，最大单页 100 条。

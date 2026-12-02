@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"go-framework/internal/ship/contracts/model"
-	"go-framework/internal/ship/exception"
+	"archrails-go/internal/ship/contracts/model"
+	"archrails-go/internal/ship/exception"
 )
 
 const (

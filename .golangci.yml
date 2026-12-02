@@ -15,7 +15,7 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(go-framework)
+        - prefix(archrails-go)
   exclusions:
     generated: strict
     paths:

@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"go-framework/internal/containers/notes/actions"
-	"go-framework/internal/containers/notes/contracts"
-	"go-framework/internal/containers/notes/tasks"
-	"go-framework/internal/ship/contracts/model"
-	"go-framework/internal/ship/exception"
+	"archrails-go/internal/containers/notes/actions"
+	"archrails-go/internal/containers/notes/contracts"
+	"archrails-go/internal/containers/notes/tasks"
+	"archrails-go/internal/ship/contracts/model"
+	"archrails-go/internal/ship/exception"
 )
 
 type stubClock struct{ now time.Time }

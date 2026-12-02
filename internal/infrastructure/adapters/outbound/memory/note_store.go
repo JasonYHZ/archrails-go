@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"go-framework/internal/ship/contracts/model"
-	"go-framework/internal/ship/exception"
+	"archrails-go/internal/ship/contracts/model"
+	"archrails-go/internal/ship/exception"
 )
 
 // NoteStore 是用于本地无库演示或隔离验证的内存实现，不具备持久化能力。

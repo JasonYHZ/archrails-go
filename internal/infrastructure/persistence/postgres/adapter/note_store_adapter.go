@@ -9,9 +9,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go-framework/internal/infrastructure/persistence/postgres/gen"
-	"go-framework/internal/ship/contracts/model"
-	"go-framework/internal/ship/exception"
+	"archrails-go/internal/infrastructure/persistence/postgres/gen"
+	"archrails-go/internal/ship/contracts/model"
+	"archrails-go/internal/ship/exception"
 )
 
 const pgUniqueViolationCode = "23505"

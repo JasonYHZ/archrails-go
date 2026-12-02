@@ -1,4 +1,4 @@
-# Go Framework — 面向 AI Agent 协作的 Porto 架构与强 CI 工程模板
+# archrails-go — 面向 AI Agent 协作的 Porto 架构与强 CI 工程模板
 
 > **人工主导业务规则与架构决策，AI Agent 在硬门禁护栏内高效实现与验证。**
 
@@ -162,14 +162,14 @@ APP_STORAGE_MODE=memory go run ./cmd/app
 | --- | --- | --- |
 | `APP_HTTP_ADDR` | `:8080` | HTTP 服务监听地址 |
 | `APP_STORAGE_MODE` | `postgres` | 存储模式：`postgres` 或 `memory`（隔离演示） |
-| `APP_PG_DSN` | `postgres://postgres:postgres@127.0.0.1:5432/go_framework?sslmode=disable` | PostgreSQL 连接串（生产务必通过外部密钥注入） |
+| `APP_PG_DSN` | `postgres://postgres:postgres@127.0.0.1:5432/archrails_go?sslmode=disable` | PostgreSQL 连接串（生产务必通过外部密钥注入） |
 | `APP_SHUTDOWN_TIMEOUT` | `10s` | 收到终止信号后的优雅停机超时 |
 
 ---
 
 ## 基于本模板创建你自己的项目
 
-1. **修改模块名**：将 `go.mod` 中的 `module go-framework`、所有内部 import 前缀以及 `.golangci.yml` 中 `gci` 的 `prefix(go-framework)` 替换为你的模块路径。
+1. **修改模块名**：将 `go.mod` 中的 `module archrails-go`、所有内部 import 前缀以及 `.golangci.yml` 中 `gci` 的 `prefix(archrails-go)` 替换为你的模块路径。
 2. **新增业务容器**：参照 `internal/containers/notes` 建立新的 `internal/containers/<your_domain>`，在 `internal/application/app.go` 显式装配，并执行 `make callgraph && make build`。
 3. **移除示例容器（可选）**：熟悉规范后可移除 `notes` 容器、对应端口/迁移及适配器，保留 `tools/archguard` 与底座即可。
 4. **开启 GitHub 分支保护**：在仓库 Settings → Branches 中启用 Branch Protection，并将 `architecture`（来自 `.github/workflows/architecture.yml`）与 `verify`（来自 `.github/workflows/ci.yml`）设为 **Required status checks**，形成不可绕过的合并闸门。

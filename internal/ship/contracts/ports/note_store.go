@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"go-framework/internal/ship/contracts/model"
+	"archrails-go/internal/ship/contracts/model"
 )
 
 // NoteStore 定义备忘项的出站持久化端口，由基础设施适配器通过类型化查询实现。

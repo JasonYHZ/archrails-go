@@ -6,7 +6,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"go-framework/internal/ship/contracts/ports"
+	"archrails-go/internal/ship/contracts/ports"
 )
 
 // HealthHandler 提供纯技术性的组件健康检查接口，直接调用只读 HealthProbe 端口。

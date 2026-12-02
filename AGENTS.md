@@ -1,4 +1,4 @@
-# Go Framework Agent 入口
+# ArchRails Go Agent 入口
 
 人工负责需求、业务规则与设计决策；Agent 协助分析、实现和验证。先读 `README.md`、`docs/ARCHITECTURE.md`、`docs/VERIFY.md`，再查看目标文件与 Git 状态。不要假设数据库、外部服务或本机端口可用。
 

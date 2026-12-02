@@ -6,8 +6,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"go-framework/internal/containers/notes/actions"
-	"go-framework/internal/containers/notes/contracts"
+	"archrails-go/internal/containers/notes/actions"
+	"archrails-go/internal/containers/notes/contracts"
 )
 
 // ErrorMapper 将语义明确的业务/端口异常转换为 HTTP 错误响应，避免入站层自行重复映射。

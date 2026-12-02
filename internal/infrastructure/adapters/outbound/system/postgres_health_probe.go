@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"go-framework/internal/ship/contracts/ports"
+	"archrails-go/internal/ship/contracts/ports"
 )
 
 // PostgresHealthProbe 通过限时 Ping 探测 PostgreSQL 连接池可达性。

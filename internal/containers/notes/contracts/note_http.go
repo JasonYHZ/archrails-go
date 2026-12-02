@@ -3,7 +3,7 @@ package contracts
 import (
 	"time"
 
-	"go-framework/internal/ship/contracts/model"
+	"archrails-go/internal/ship/contracts/model"
 )
 
 // NoteView 是对外返回的备忘项纯数据视图，仅使用被动 tag 描述 JSON 与 OpenAPI 文档。

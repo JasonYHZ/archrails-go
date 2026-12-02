@@ -1,4 +1,4 @@
-module go-framework
+module archrails-go
 
 go 1.26.11
 

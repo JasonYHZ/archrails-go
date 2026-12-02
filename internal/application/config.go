@@ -27,7 +27,7 @@ type Config struct {
 func LoadConfigFromEnv() (Config, error) {
 	cfg := Config{
 		HTTPAddr:        envOrDefault("APP_HTTP_ADDR", ":8080"),
-		PostgresDSN:     envOrDefault("APP_PG_DSN", "postgres://postgres:postgres@127.0.0.1:5432/go_framework?sslmode=disable"),
+		PostgresDSN:     envOrDefault("APP_PG_DSN", "postgres://postgres:postgres@127.0.0.1:5432/archrails_go?sslmode=disable"),
 		StorageMode:     strings.ToLower(envOrDefault("APP_STORAGE_MODE", StorageModePostgres)),
 		ShutdownTimeout: 10 * time.Second,
 		HealthTimeout:   2 * time.Second,

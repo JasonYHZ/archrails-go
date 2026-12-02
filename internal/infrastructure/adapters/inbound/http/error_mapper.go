@@ -7,7 +7,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"go-framework/internal/ship/exception"
+	"archrails-go/internal/ship/exception"
 )
 
 // MapError 仅将语义明确的 ship/exception 错误映射为 HTTP Problem Details，不对外泄漏未知内部错误。
