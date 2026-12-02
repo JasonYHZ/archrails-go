@@ -140,6 +140,14 @@ APP_STORAGE_MODE=memory go run ./cmd/app
 | **T6** | 孤立死用例检测 | 存在入口时，所有 Action / Task 必须可从 HTTP / Scheduler / Inbound 入口抵达 |
 | **T7** | 出站端口实现闭环 | 存在装配与适配器时，每个 Outbound Port 必须至少有 1 个基础设施适配器实现 |
 
+### 全自动 AST 驱动的交互式 Call Graph（无需手改 HTML）
+
+`docs/CALL_GRAPH.html` 是纯生成产物，采用**通用渲染模板与 AST 数据彻底分离**的设计：
+
+- **零手改 HTML**：`tools/archguard/template.html` 是纯数据驱动的通用 SVG 渲染引擎，不包含任何硬编码的业务容器、路由或坐标。日常新增容器、HTTP 路由、Action、Task、Domain、Port、Adapter 或定时工作器后，只需执行 `make callgraph`，即可自动完成节点提取、泳道排布、边交叉最小化与拓扑审计更新。
+- **人 / CI / Agent 共享同一真值**：人类打开 HTML 即可验收架构与调用链；CI 通过 `-check-graph-drift docs/CALL_GRAPH.html` 自动拦截手改图或漏更新；Agent 也可通过 `go run ./tools/archguard -root . -graph-json <path>` 导出结构化 JSON 作为精准上下文地图。
+- **扩展外部存储识别**：`tools/archguard/graph.go` 的 `detectExternals` 内置识别 `PostgreSQL`、`Redis`、`ClickHouse` 与 `In-Memory Store`；未来接入 Kafka、S3 等新外部系统时，只需在该处增加匹配规则，全仓适配器即可自动关联对应外部节点。
+
 ---
 
 ## 常用命令与环境变量
